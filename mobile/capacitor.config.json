@@ -1,0 +1,10 @@
+{
+  "appId": "af.tractorparts.app",
+  "appName": "Tractor Parts",
+  "webDir": "www",
+  "backgroundColor": "#14171B",
+  "android": {
+    "backgroundColor": "#14171B",
+    "allowMixedContent": false
+  }
+}

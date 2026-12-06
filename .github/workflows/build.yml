@@ -1,0 +1,87 @@
+name: Build apps
+
+# Builds the Windows program and the Android APK, then publishes both on the Releases page.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - name: Install
+        run: npm install
+      - name: Get offline fonts (optional)
+        continue-on-error: true
+        run: npm install --no-save @fontsource-variable/vazirmatn @fontsource/barlow-condensed
+      - name: Test
+        run: npm test
+      - name: Build Tractor Parts.exe
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Get offline fonts (optional)
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/fonts" && cd "$RUNNER_TEMP/fonts"
+          npm init -y >/dev/null
+          npm install @fontsource-variable/vazirmatn @fontsource/barlow-condensed
+      - name: Copy fonts
+        run: FONTS_FROM="$RUNNER_TEMP/fonts/node_modules" node scripts/copy-fonts.js
+      - name: Build Tractor-Parts.apk
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          TP_KS_PASS: tractor-parts-2026
+        run: bash mobile/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+
+  release:
+    needs: [windows, android]
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.android.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish downloads
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Tractor Parts 1.0.${{ github.run_number }}
+          make_latest: true
+          files: dist/*
+          body: |
+            **Windows (10/11):**
+            - `Tractor-Parts-Setup-1.0.0.exe` installs Tractor Parts with a desktop shortcut.
+            - `Tractor-Parts-Portable-1.0.0.exe` runs without installing.
+
+            **Android:** `Tractor-Parts.apk`. Open it on the phone and allow "Install unknown apps" for your browser or file manager when asked. Installing a newer version over the old one keeps your data.
+
+            Data stays on each device. Backups and Excel files are under **Settings › Backup**: Windows saves them in Documents › Tractor Parts, Android in Documents › TractorParts.
